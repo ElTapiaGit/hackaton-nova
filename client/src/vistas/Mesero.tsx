@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cliente } from '../lib/supabase'
-import { useRealtime } from '../lib/realtime'
+import { sonarAviso, useRealtime } from '../lib/realtime'
+import { comandaRecienLista, vibrar } from '../lib/notificaciones'
+import { BotonSonido, useSonido } from '../componentes/BotonSonido'
 import { useUsuario } from '../lib/sesion'
 import { generarUUID } from '../lib/uuid'
 import { agregar, aItems, contarUnidades, envasesPrevios, totalPrevioCentavos, type Carrito } from '../lib/carrito'
@@ -59,10 +61,23 @@ export default function Mesero() {
     void cargar()
   }, [cargar])
 
+  // Aviso al mesero cuando Cocina o Barra marcan una comanda como «Listo».
+  const sonido = useSonido()
+  const avisadas = useRef(new Set<string>())
+
   const conexion = useRealtime(
     'mesero',
     [{ table: 'pedidos' }, { table: 'comandas' }, { table: 'insumos' }, { table: 'productos' }],
     cargar,
+    (payload) => {
+      const c = comandaRecienLista(payload)
+      if (!c || avisadas.current.has(c.id)) return
+      avisadas.current.add(c.id)
+      const area = c.area_destino === 'Cocina' ? '🍳 Cocina' : '🥤 Barra'
+      avisar('listo', `🔔 ${c.pedido_id} listo para entregar · ${area} · ${etiquetaModalidad(c.modalidad, c.numero_mesa)}`)
+      if (sonido.sonidoRef.current) sonarAviso()
+      vibrar()
+    },
   )
 
   const comandasPorPedido = useMemo(() => {
@@ -76,7 +91,9 @@ export default function Mesero() {
 
   return (
     <div className="min-h-full pb-24">
-      <Encabezado conexion={conexion} />
+      <Encabezado conexion={conexion}>
+        <BotonSonido activo={sonido.activo} alternar={sonido.alternar} />
+      </Encabezado>
       <main className="mx-auto max-w-7xl px-4 py-4">
         <div className="mb-4">
           <Pestanas
