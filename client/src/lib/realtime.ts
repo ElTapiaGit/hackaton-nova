@@ -39,6 +39,9 @@ export function useRealtime(
       return
     }
     const sb = supabase
+    // Al desmontar, el canal viejo avisa CLOSED tarde; sin esta bandera pisaría
+    // el estado del canal nuevo y mostraría "Sin conexión" estando conectado.
+    let vigente = true
     let temporizador: ReturnType<typeof setTimeout> | undefined
     const recargarPronto = () => {
       clearTimeout(temporizador)
@@ -58,6 +61,7 @@ export function useRealtime(
     }
 
     canal.subscribe((status) => {
+      if (!vigente) return
       if (status === 'SUBSCRIBED') {
         setEstado('conectado')
         recargarRef.current() // estado completo al conectar / reconectar
@@ -72,6 +76,7 @@ export function useRealtime(
     window.addEventListener('offline', alPerder)
 
     return () => {
+      vigente = false
       clearTimeout(temporizador)
       window.removeEventListener('online', alVolver)
       window.removeEventListener('offline', alPerder)
