@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { cliente } from '../lib/supabase'
 import { sonarAviso, useRealtime } from '../lib/realtime'
 import { avanzarEstadoComanda, ErrorRpc } from '../lib/rpc'
@@ -7,6 +7,7 @@ import type { Area, Comanda, EstadoComanda } from '../lib/tipos'
 import { Encabezado } from '../componentes/Encabezado'
 import { useAvisos } from '../componentes/Avisos'
 import { TarjetaComanda } from '../componentes/TarjetaComanda'
+import { BotonSonido, useSonido } from '../componentes/BotonSonido'
 import { Vacio } from '../componentes/ui'
 
 const COLUMNAS: { titulo: string; estados: EstadoComanda[] }[] = [
@@ -23,10 +24,8 @@ export default function VistaArea({ area }: { area: Area }) {
   const [comandas, setComandas] = useState<Comanda[]>([])
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [nuevas, setNuevas] = useState<Set<string>>(new Set())
-  const [sonido, setSonido] = useState(false)
+  const sonido = useSonido()
   const [ahora, setAhora] = useState(Date.now())
-  const sonidoRef = useRef(sonido)
-  sonidoRef.current = sonido
 
   const cargar = useCallback(async () => {
     const { data, error } = await cliente()
@@ -58,7 +57,7 @@ export default function VistaArea({ area }: { area: Area }) {
         return c
       }), 4000)
     }
-    if (sonidoRef.current) sonarAviso()
+    if (sonido.sonidoRef.current) sonarAviso()
   })
 
   async function avanzar(c: Comanda) {
@@ -78,16 +77,7 @@ export default function VistaArea({ area }: { area: Area }) {
   return (
     <div className="min-h-full bg-hueso">
       <Encabezado conexion={conexion}>
-        <button
-          onClick={() => {
-            const activar = !sonido
-            setSonido(activar)
-            if (activar) sonarAviso() // el navegador exige un toque para habilitar el audio
-          }}
-          className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${sonido ? 'bg-white/15 text-crema' : 'bg-ambar text-vino-oscuro'}`}
-        >
-          {sonido ? '🔔 Sonido activo' : '🔕 Activar sonido'}
-        </button>
+        <BotonSonido activo={sonido.activo} alternar={sonido.alternar} />
       </Encabezado>
 
       <main className="mx-auto max-w-7xl px-4 py-4">
