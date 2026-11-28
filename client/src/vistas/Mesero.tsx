@@ -21,6 +21,7 @@ import { useAvisos } from '../componentes/Avisos'
 import { Boton, Insignia, Pestanas, Tarjeta, Titulo, Vacio } from '../componentes/ui'
 import { InsigniaEstado, partirNombre } from '../componentes/TarjetaComanda'
 import { DecisionCancelacion } from '../componentes/DecisionCancelacion'
+import { PanelCambio } from '../componentes/PanelCambio'
 
 const MESAS = ['1', '2', '3', '4', '5', '6', '7', '8']
 
@@ -353,6 +354,8 @@ function ListaPedidos({
   const [ocupado, setOcupado] = useState<string | null>(null)
   // Comanda «Listo» en la que la caja abrió la decisión directamente (sin solicitud del mesero)
   const [decidiendo, setDecidiendo] = useState<string | null>(null)
+  // Pedido que se está cobrando en efectivo (abre el panel de cambio)
+  const [enEfectivo, setEnEfectivo] = useState<Pedido | null>(null)
 
   const envasesDe = (c: Comanda) =>
     c.modalidad === 'PARA_LLEVAR' ? 0 : c.items_json.reduce((s, i) => (platosConEnvase.has(i.producto_id) ? s + i.cantidad : s), 0)
@@ -389,7 +392,7 @@ function ListaPedidos({
   }
 
   function cobrar(p: Pedido, metodo: MetodoPago) {
-    void ejecutar(
+    return ejecutar(
       p.id,
       () => cobrarPedido({ usuarioId, pedidoId: p.id, metodo, idempotencyKey: generarUUID() }),
       `${p.id} cobrado (${metodo === 'QR' ? 'QR' : 'efectivo'}) · ${formatoBs(p.total_bs)}`,
@@ -469,10 +472,10 @@ function ListaPedidos({
 
               {esCaja && p.estado_pago !== 'Pagado' && p.estado_preparacion !== 'Cancelado' && (
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-linea pt-3">
-                  <Boton disabled={ocupado === p.id} onClick={() => cobrar(p, 'EFECTIVO')}>
+                  <Boton disabled={ocupado === p.id} onClick={() => setEnEfectivo(p)}>
                     💵 Efectivo
                   </Boton>
-                  <Boton disabled={ocupado === p.id} onClick={() => cobrar(p, 'QR')}>
+                  <Boton disabled={ocupado === p.id} onClick={() => void cobrar(p, 'QR')}>
                     📱 QR
                   </Boton>
                 </div>
@@ -481,6 +484,17 @@ function ListaPedidos({
           )
         })}
       </div>
+
+      {enEfectivo && (
+        <PanelCambio
+          pedidoId={enEfectivo.id}
+          detalle={etiquetaModalidad(enEfectivo.modalidad, enEfectivo.numero_mesa)}
+          totalBs={Number(enEfectivo.total_bs)}
+          ocupado={ocupado === enEfectivo.id}
+          onCerrar={() => setEnEfectivo(null)}
+          onConfirmar={() => void cobrar(enEfectivo, 'EFECTIVO').then(() => setEnEfectivo(null))}
+        />
+      )}
     </div>
   )
 }
