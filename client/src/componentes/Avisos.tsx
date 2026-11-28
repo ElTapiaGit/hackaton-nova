@@ -1,6 +1,14 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
 
-type TipoAviso = 'ok' | 'error' | 'info'
+type TipoAviso = 'ok' | 'error' | 'info' | 'listo'
+
+const DURACION: Record<TipoAviso, number> = { ok: 4000, info: 4000, error: 7000, listo: 12000 }
+const ESTILO: Record<TipoAviso, string> = {
+  ok: 'bg-ok text-white',
+  error: 'bg-alerta text-white',
+  info: 'bg-tinta text-crema',
+  listo: 'bg-ambar text-vino-oscuro text-base font-bold ring-4 ring-ambar/40',
+}
 interface Aviso {
   id: number
   tipo: TipoAviso
@@ -15,7 +23,7 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
   const avisar = useCallback((tipo: TipoAviso, texto: string) => {
     const id = Date.now() + Math.random()
     setAvisos((a) => [...a, { id, tipo, texto }])
-    setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), tipo === 'error' ? 7000 : 4000)
+    setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), DURACION[tipo])
   }, [])
 
   return (
@@ -23,14 +31,14 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4" aria-live="polite">
         {avisos.map((a) => (
-          <div
+          <button
             key={a.id}
-            className={`pointer-events-auto max-w-md rounded-xl px-4 py-3 text-sm font-medium shadow-lg animar-entrada ${
-              a.tipo === 'ok' ? 'bg-ok text-white' : a.tipo === 'error' ? 'bg-alerta text-white' : 'bg-tinta text-crema'
-            }`}
+            onClick={() => setAvisos((lista) => lista.filter((x) => x.id !== a.id))}
+            className={`pointer-events-auto max-w-md rounded-xl px-4 py-3 text-left text-sm font-medium shadow-lg animar-entrada ${ESTILO[a.tipo]}`}
+            title="Tocar para cerrar"
           >
             {a.texto}
-          </div>
+          </button>
         ))}
       </div>
     </Ctx.Provider>
