@@ -1,0 +1,11 @@
+{
+  "name": "silpancheria-el-valle",
+  "private": true,
+  "description": "MVP Silpanchería El Valle: pedidos, cocina/barra, inventario por receta, márgenes e IA revisable",
+  "scripts": {
+    "postinstall": "npm --prefix client install",
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "test": "npm --prefix client test"
+  }
+}
