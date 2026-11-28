@@ -4,7 +4,7 @@
 
 type CryptoLike = {
   randomUUID?: () => string
-  getRandomValues?: <T extends ArrayBufferView>(array: T) => T
+  getRandomValues?: (array: Uint8Array<ArrayBuffer>) => unknown
 }
 
 export function generarUUID(c: CryptoLike | undefined = globalThis.crypto): string {
