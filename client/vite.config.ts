@@ -7,6 +7,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   envDir: '..',
   plugins: [react(), tailwindcss()],
-  server: { host: true, port: 5173 },
+  // allowedHosts: permite compartir la app con un túnel público (cloudflared).
+  server: { host: true, port: 5173, allowedHosts: ['.trycloudflare.com'] },
+  preview: { host: true, port: 4173, allowedHosts: ['.trycloudflare.com'] },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 })
