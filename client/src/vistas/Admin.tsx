@@ -12,16 +12,16 @@ import {
   formatoPct,
   formatoPrecioUnitario,
 } from '../lib/formato'
-import type { InsumoContexto, Merma, OrdenCompra, Pedido, ProductoRentabilidad, Proveedor, RecomendacionIA } from '../lib/tipos'
+import type { InsumoContexto, Merma, Pedido, ProductoRentabilidad, Proveedor } from '../lib/tipos'
 import { Encabezado } from '../componentes/Encabezado'
 import { useAvisos } from '../componentes/Avisos'
 import { TablaInventario } from '../componentes/TablaInventario'
-import { PanelIA } from '../componentes/PanelIA'
 import { QRConexion } from '../componentes/QRConexion'
 import { partirNombre } from '../componentes/TarjetaComanda'
 import { Boton, Insignia, Pestanas, Tarjeta, Titulo } from '../componentes/ui'
 
-type Pestana = 'resumen' | 'inventario' | 'costos' | 'ia' | 'demo'
+// La pestaña de IA está oculta: el módulo de IA no entra en esta entrega.
+type Pestana = 'resumen' | 'inventario' | 'costos' | 'demo'
 
 const err = (e: unknown) => (e instanceof ErrorRpc ? e.message : e instanceof Error ? e.message : String(e))
 
@@ -41,20 +41,16 @@ export default function Admin() {
   const [mermas, setMermas] = useState<Merma[]>([])
   const [proveedores, setProveedores] = useState<Proveedor[]>([])
   const [insumoProveedor, setInsumoProveedor] = useState<InsumoProveedor[]>([])
-  const [recomendaciones, setRecomendaciones] = useState<RecomendacionIA[]>([])
-  const [ordenes, setOrdenes] = useState<OrdenCompra[]>([])
 
   const cargar = useCallback(async () => {
     const sb = cliente()
-    const [i, p, pe, m, pr, ip, r, o] = await Promise.all([
+    const [i, p, pe, m, pr, ip] = await Promise.all([
       sb.from('v_contexto_ia_insumos').select('*').order('insumo_id'),
       sb.from('v_productos_rentabilidad').select('*').order('id'),
       sb.from('pedidos').select('id, modalidad, numero_mesa, total_bs, envases_usados, estado_preparacion, estado_pago, es_historico, created_at').eq('es_historico', false).order('created_at'),
       sb.from('mermas').select('*').order('created_at', { ascending: false }).limit(12),
       sb.from('proveedores').select('id, nombre').order('id'),
       sb.from('insumos').select('id, proveedor_id'),
-      sb.from('recomendaciones_ia').select('*').order('created_at', { ascending: false }).limit(10),
-      sb.from('ordenes_compra').select('*').order('created_at', { ascending: false }).limit(20),
     ])
     if (!i.error) setInsumos(i.data as InsumoContexto[])
     if (!p.error) setProductos(p.data as ProductoRentabilidad[])
@@ -62,8 +58,6 @@ export default function Admin() {
     if (!m.error) setMermas(m.data as Merma[])
     if (!pr.error) setProveedores(pr.data as Proveedor[])
     if (!ip.error) setInsumoProveedor(ip.data as InsumoProveedor[])
-    if (!r.error) setRecomendaciones(r.data as RecomendacionIA[])
-    if (!o.error) setOrdenes(o.data as OrdenCompra[])
   }, [])
 
   useEffect(() => {
@@ -72,19 +66,11 @@ export default function Admin() {
 
   const conexion = useRealtime(
     'admin',
-    [
-      { table: 'pedidos' },
-      { table: 'insumos' },
-      { table: 'productos' },
-      { table: 'mermas' },
-      { table: 'recomendaciones_ia' },
-      { table: 'proyecciones_demanda' },
-    ],
+    [{ table: 'pedidos' }, { table: 'insumos' }, { table: 'productos' }, { table: 'mermas' }],
     cargar,
   )
 
   const alertas = insumos.filter((i) => i.estado_stock === 'ALERTA')
-  const pendientesIA = recomendaciones.filter((r) => r.estado === 'PENDIENTE_REVISION').length
 
   return (
     <div className="min-h-full pb-16">
@@ -97,7 +83,6 @@ export default function Admin() {
             { id: 'resumen', etiqueta: 'Resumen' },
             { id: 'inventario', etiqueta: <span>Inventario {alertas.length > 0 && <Insignia tono="alerta">{alertas.length}</Insignia>}</span> },
             { id: 'costos', etiqueta: 'Costos y precios' },
-            { id: 'ia', etiqueta: <span>IA {pendientesIA > 0 && <Insignia tono="ambar">{pendientesIA}</Insignia>}</span> },
             { id: 'demo', etiqueta: 'Demo' },
           ]}
         />
@@ -114,9 +99,6 @@ export default function Admin() {
             <TablaRentabilidad productos={productos} />
             <FormPrecio insumos={insumos} proveedores={proveedores} insumoProveedor={insumoProveedor} usuarioId={usuario.id} avisar={avisar} alCambiar={cargar} />
           </>
-        )}
-        {pestana === 'ia' && (
-          <PanelIA insumos={insumos} recomendaciones={recomendaciones} ordenes={ordenes} usuarioId={usuario.id} avisar={avisar} alCambiar={cargar} />
         )}
         {pestana === 'demo' && <Demo avisar={avisar} alCambiar={cargar} />}
       </main>
@@ -178,7 +160,6 @@ function Resumen({
           </ul>
           <div className="mt-3 flex gap-2">
             <Boton variante="secundario" onClick={() => irA('costos')}>Ver costos</Boton>
-            <Boton onClick={() => irA('ia')}>Pedir recomendación IA</Boton>
           </div>
         </Tarjeta>
       )}
@@ -458,7 +439,6 @@ const GUION = [
   '#102 Para llevar: 4 Silpancho + 4 Trancapecho + 2 Soda → 216.00 Bs, 8 envases',
   '#103 Mesa 1: 2 Trancapecho + 2 Jugo + 2 Soda → 80.00 Bs',
   'Total jornada 504.00 Bs · Carne 440 g y Naranja 500 g en ALERTA',
-  'IA: comparar con la regla (Carne 2,060 g / 115.36 Bs · Naranja 3,000 g / 21.60 Bs) y aprobar',
 ]
 
 function Demo({ avisar, alCambiar }: { avisar: ReturnType<typeof useAvisos>; alCambiar: () => void }) {
