@@ -20,6 +20,7 @@ import { Encabezado } from '../componentes/Encabezado'
 import { useAvisos } from '../componentes/Avisos'
 import { Boton, Insignia, Pestanas, Tarjeta, Titulo, Vacio } from '../componentes/ui'
 import { InsigniaEstado, partirNombre } from '../componentes/TarjetaComanda'
+import { DecisionCancelacion } from '../componentes/DecisionCancelacion'
 
 const MESAS = ['1', '2', '3', '4', '5', '6', '7', '8']
 
@@ -86,6 +87,11 @@ export default function Mesero() {
     return m
   }, [comandas])
 
+  const platosConEnvase = useMemo(
+    () => new Set(menu.filter((p) => p.requiere_envase_para_llevar).map((p) => p.producto_id)),
+    [menu],
+  )
+
   const activos = pedidos.filter((p) => !(p.estado_preparacion === 'Entregado' && p.estado_pago === 'Pagado') && p.estado_preparacion !== 'Cancelado')
   const listos = comandas.filter((c) => c.estado === 'Listo').length
 
@@ -119,6 +125,7 @@ export default function Mesero() {
           <ListaPedidos
             pedidos={pedidos}
             comandasPorPedido={comandasPorPedido}
+            platosConEnvase={platosConEnvase}
             esCaja={esCaja}
             usuarioId={usuario.id}
             avisar={avisar}
@@ -329,6 +336,7 @@ function NuevoPedido({
 function ListaPedidos({
   pedidos,
   comandasPorPedido,
+  platosConEnvase,
   esCaja,
   usuarioId,
   avisar,
@@ -336,12 +344,18 @@ function ListaPedidos({
 }: {
   pedidos: Pedido[]
   comandasPorPedido: Map<string, Comanda[]>
+  platosConEnvase: Set<string>
   esCaja: boolean
   usuarioId: string
   avisar: ReturnType<typeof useAvisos>
   alCambiar: () => void
 }) {
   const [ocupado, setOcupado] = useState<string | null>(null)
+  // Comanda «Listo» en la que la caja abrió la decisión directamente (sin solicitud del mesero)
+  const [decidiendo, setDecidiendo] = useState<string | null>(null)
+
+  const envasesDe = (c: Comanda) =>
+    c.modalidad === 'PARA_LLEVAR' ? 0 : c.items_json.reduce((s, i) => (platosConEnvase.has(i.producto_id) ? s + i.cantidad : s), 0)
 
   async function ejecutar(id: string, fn: () => Promise<unknown>, ok: string) {
     setOcupado(id)
@@ -356,18 +370,22 @@ function ListaPedidos({
     }
   }
 
-  function cancelar(c: Comanda, accion: AccionCancelacion) {
+  function cancelar(c: Comanda, accion: AccionCancelacion, motivoDado?: string) {
     const motivo =
-      accion === 'SOLICITAR'
-        ? window.prompt(`Motivo de cancelación de ${c.area_destino} (${c.pedido_id})`, 'Cliente cambió de opinión')
-        : c.motivo_cancelacion ?? 'Autorizado en caja'
+      motivoDado ??
+      (accion === 'SOLICITAR'
+        ? window.prompt(`Motivo de cancelación de ${c.area_destino} (${c.pedido_id})`, 'Cliente canceló')
+        : c.motivo_cancelacion ?? 'Autorizado en caja')
     if (motivo === null) return
+    const envases = envasesDe(c)
     const textos: Record<AccionCancelacion, string> = {
       SOLICITAR: c.estado === 'Pendiente' ? 'Comanda cancelada: stock devuelto' : 'Solicitud enviada a caja',
-      AUTORIZAR: 'Cancelación autorizada: pasa a mermas',
-      CONVERTIR_PARA_LLEVAR: 'Convertido a para llevar',
+      AUTORIZAR: `${c.area_destino} de ${c.pedido_id} descartado: insumos registrados como merma`,
+      CONVERTIR_PARA_LLEVAR: `${c.pedido_id} pasa a para llevar${envases ? ` · ${envases} envase(s)` : ''}`,
     }
-    void ejecutar(c.id, () => gestionarCancelacionComanda({ usuarioId, comandaId: c.id, motivo, accion }), textos[accion])
+    void ejecutar(c.id, () => gestionarCancelacionComanda({ usuarioId, comandaId: c.id, motivo, accion }), textos[accion]).then(() =>
+      setDecidiendo(null),
+    )
   }
 
   function cobrar(p: Pedido, metodo: MetodoPago) {
@@ -412,28 +430,37 @@ function ListaPedidos({
                     </div>
                     <div className="text-xs text-gris">{c.items_json.map((i) => `${i.cantidad}× ${partirNombre(i.nombre)[0]}`).join(' · ')}</div>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {c.estado === 'Listo' && (
-                        <Boton variante="exito" disabled={ocupado === c.id} onClick={() => ejecutar(c.id, () => avanzarEstadoComanda(c.id, usuarioId), `${c.area_destino} de ${p.id} entregado`)}>
-                          Entregar
-                        </Boton>
+                      {c.estado === 'Listo' && decidiendo !== c.id && (
+                        <>
+                          <Boton variante="exito" disabled={ocupado === c.id} onClick={() => ejecutar(c.id, () => avanzarEstadoComanda(c.id, usuarioId), `${c.area_destino} de ${p.id} entregado`)}>
+                            Entregar
+                          </Boton>
+                          <Boton
+                            variante="fantasma"
+                            disabled={ocupado === c.id}
+                            onClick={() => (esCaja ? setDecidiendo(c.id) : cancelar(c, 'SOLICITAR'))}
+                          >
+                            Cliente canceló
+                          </Boton>
+                        </>
                       )}
                       {(c.estado === 'Pendiente' || c.estado === 'En preparación') && (
                         <Boton variante="fantasma" disabled={ocupado === c.id} onClick={() => cancelar(c, 'SOLICITAR')}>
                           {c.estado === 'Pendiente' ? 'Cancelar' : 'Solicitar cancelación'}
                         </Boton>
                       )}
-                      {c.estado === 'Cancelacion_Solicitada' &&
+                      {(c.estado === 'Cancelacion_Solicitada' || decidiendo === c.id) &&
                         (esCaja ? (
-                          <>
-                            <Boton variante="peligro" disabled={ocupado === c.id} onClick={() => cancelar(c, 'AUTORIZAR')}>
-                              Autorizar (a mermas)
-                            </Boton>
-                            <Boton variante="secundario" disabled={ocupado === c.id} onClick={() => cancelar(c, 'CONVERTIR_PARA_LLEVAR')}>
-                              Convertir a para llevar
-                            </Boton>
-                          </>
+                          <DecisionCancelacion
+                            comanda={c}
+                            envases={envasesDe(c)}
+                            ocupado={ocupado === c.id}
+                            onPasarParaLlevar={(motivo) => cancelar(c, 'CONVERTIR_PARA_LLEVAR', motivo)}
+                            onDescartar={(motivo) => cancelar(c, 'AUTORIZAR', motivo)}
+                            onVolver={decidiendo === c.id ? () => setDecidiendo(null) : undefined}
+                          />
                         ) : (
-                          <span className="text-xs text-gris">Esperando autorización de caja{c.motivo_cancelacion ? ` · ${c.motivo_cancelacion}` : ''}</span>
+                          <span className="text-xs text-gris">Esperando decisión de caja{c.motivo_cancelacion ? ` · ${c.motivo_cancelacion}` : ''}</span>
                         ))}
                     </div>
                   </li>
